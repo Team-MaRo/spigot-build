@@ -2,7 +2,7 @@
   description = "Spigot/CraftBukkit server jars — built with BuildTools, published per Minecraft version, and exposed as hash-pinned flake fetches (+ an optional reproducible from-source build).";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
   };
 
   outputs = { self, nixpkgs }:
