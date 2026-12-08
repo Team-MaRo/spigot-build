@@ -1,7 +1,12 @@
 {
+  "26.4": {
+    "spigot": "sha256-Bvo54u0G6mxAYf7DNcJLNZ5wuDvD6b+9l9elvqtkJ0o=",
+    "craftbukkit": "sha256-2U3OQVCooz2xfn6LigMKIXx9vcOtKV9N40zFyyiNMpc=",
+    "spigotApi": "sha256-2hges5+te5cbiHbbwmYFwOfugzf9KKvN5Qw/vqeIgGg="
+  },
   "26.3": {
-    "spigot": "sha256-iB34/QrzmKwIVMRYkQvFJ8n3QIae2cgQ9cI0W6XOdrc=",
-    "craftbukkit": "sha256-rSgd1rBfSw8WyFN0OT1R8qanwExGQE6Zn+rKfnoQ9f0=",
+    "spigot": "sha256-2j0NjUijLLMbcBebEIGHFPNHJ4s8odrr2cySQSuIpog=",
+    "craftbukkit": "sha256-jgQeHmAb+wLhCa2ayM5Wzzm9Q0W47qnPXw91pOYE4Y8=",
     "spigotApi": "sha256-gkxYJ1ZuJ3hyeJJUNMhydUZ4A9TRkAfPexhw6WE4YyQ="
   },
   "26.2": {
