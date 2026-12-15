@@ -290,11 +290,14 @@ jobs:
   # the existing ones keep their original created_at.
   publish:
     needs: [matrix, build-jars]
-    # Run even if some versions failed — publish the ones that produced jars (a
-    # missing build-<v> artifact just makes that version's upload a no-op).
+    # Run even if some versions failed — publish the ones that produced jars and
+    # skip the rest.
     if: github.event_name != 'pull_request' && needs.matrix.outputs.jar_count != '0' && !cancelled()
     runs-on: ubuntu-latest
     name: Publish releases (in order)
+    outputs:
+      # JSON array of the versions whose jars were uploaded (see record-hashes).
+      published: ${{ steps.release.outputs.published }}
     steps:
       - name: Download built jars
         uses: actions/download-artifact@v8
@@ -303,6 +306,7 @@ jobs:
           path: jars
 
       - name: Create/update releases in version order
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -310,33 +314,54 @@ jobs:
         run: |
           set -uo pipefail
           manifest="$(curl -fsSL https://launchermeta.mojang.com/mc/game/version_manifest_v2.json)"
+
+          publish_release() {
+            if gh release view "$v" >/dev/null 2>&1; then
+              gh release edit "$v" --title "v${v}" --notes "$body" \
+                && gh release upload "$v" "${jars[@]}" --clobber \
+                && echo "updated v${v}"
+            else
+              gh release create "$v" --target builds --title "v${v}" --notes "$body" "${jars[@]}" \
+                && echo "created v${v}"
+            fi
+          }
+
+          published='[]'
+          failed=0
           # matrix.outputs.jar_matrix is already sorted ascending by matrix.ts, so
           # iterating it in order yields oldest-first creation (newest published last).
-          echo "$MATRIX" | jq -c '.[]' | while read -r e; do
+          while read -r e; do
             v="$(jq -r '.spigot' <<<"$e")"; jdk="$(jq -r '.java' <<<"$e")"
+            jars=(jars/build-"$v"/*.jar)
+            if [ ! -e "${jars[0]}" ]; then
+              echo "::warning::no jars for ${v} — its release stays unchanged"
+              continue
+            fi
             date="$(jq -r --arg v "$v" '.versions[] | select(.id == $v) | .releaseTime' <<<"$manifest" | head -n1)"
             date="${date%%T*}"
             body="Spigot, CraftBukkit and Spigot-API jars for Minecraft ${v} (built with JDK ${jdk})."
             [ -n "$date" ] && body="${body}"$'\n\n'"Minecraft ${v} was released on ${date}."
-            if gh release view "$v" >/dev/null 2>&1; then
-              gh release edit "$v" --title "v${v}" --notes "$body"
-              gh release upload "$v" jars/build-"$v"/*.jar --clobber
-              echo "updated v${v}"
+            if publish_release; then
+              published="$(jq -c --arg v "$v" '. + [$v]' <<<"$published")"
             else
-              gh release create "$v" --target builds --title "v${v}" --notes "$body" jars/build-"$v"/*.jar
-              echo "created v${v}"
+              echo "::error::could not publish ${v}"
+              failed=1
             fi
-          done
+          done < <(jq -c '.[]' <<<"$MATRIX")
+
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          exit "$failed"
 
   # Aggregate the per-version hash records into versions.json and commit it to
   # master (single job → no concurrent-write race). This is what keeps the flake's
   # pinned hashes in sync; consumers then pick them up via `nix flake update`.
   record-hashes:
-    needs: [matrix, build-jars]
-    # Run as long as the build wasn't cancelled — even if SOME versions failed, we
-    # still want to record the hashes of the ones that succeeded (the merge is
-    # additive). A single bad version must not block recording all the good ones.
-    if: github.event_name != 'pull_request' && needs.matrix.outputs.jar_count != '0' && !cancelled()
+    needs: publish
+    # Run even if SOME versions failed to build or upload — we still want to record
+    # the hashes of the ones that were published (the merge is additive). A hash
+    # without its uploaded jar would break every consumer, hence the wait for
+    # publish. PRs publish nothing, so this never runs there.
+    if: "!cancelled() && needs.publish.outputs.published != '' && needs.publish.outputs.published != '[]'"
     runs-on: ubuntu-latest
     name: Record jar hashes
 
@@ -363,6 +388,8 @@ jobs:
           path: hashes
 
       - name: Merge into versions.json
+        env:
+          PUBLISHED: ${{ needs.publish.outputs.published }}
         run: |
           set -euo pipefail
           echo "downloaded artifact tree:"; find hashes -type f 2>/dev/null || true
@@ -371,16 +398,17 @@ jobs:
             echo "::error::no hash.json records found under hashes/ — did the build-jars jobs upload hash-* artifacts?"
             exit 1
           fi
-          # Deep-merge existing versions.json with every per-version record (later
-          # wins), then pretty-print sorted newest → oldest by semver. Strip any
-          # "-preN"/"-rcN" suffix before the numeric sort so pre-release keys don't
+          # Deep-merge existing versions.json with the record of every published
+          # version (later wins), then pretty-print sorted newest → oldest by semver.
+          # Strip any "-preN"/"-rcN" suffix before the numeric sort so pre-release keys don't
           # break tonumber (they group next to their release). The numeric tuple
           # alone TIES every pre-release of an x.y.z with its release, and `reverse`
           # then flips tied runs unpredictably (input-order dependent → cosmetic
           # churn). The secondary key pins that order: "~" sentinel for the bare
           # release sorts it above its pre-releases (ascending), so after `reverse`
           # the final release leads its group, deterministically.
-          jq -s 'reduce .[] as $o ({}; . * $o)
+          jq -s --argjson published "$PUBLISHED" '
+                 reduce .[1:][] as $o (.[0]; . * ($o | with_entries(select(.key | IN($published[])))))
                  | to_entries
                  | sort_by([ (.key | split("-")[0] | split(".") | map(tonumber)), (.key | split("-")[1] // "~") ])
                  | reverse | from_entries' \

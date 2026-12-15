@@ -28,11 +28,14 @@ A reproducible **from-source** build is also available for those who want it.
   - `build-jars` job — per version: BuildTools `--compile spigot,craftbukkit`,
     collect `spigot.jar`/`craftbukkit.jar`/`spigot-api.jar`, **`strip-nondeterminism`**
     them (so a rebuild of unchanged sources yields byte-identical jars → stable
-    hash), publish via `ncipollo` (tag = MC version, on `builds`), and emit each
-    jar's SRI sha256 as a `hash-<ver>` artifact.
-  - `record-hashes` job — single job (no write race) that merges the hash
-    artifacts into **`versions.json`** and commits it to `master`. This is what
-    keeps the pinned hashes current; consumers pick them up with `nix flake update`.
+    hash), and emit each jar's SRI sha256 as a `hash-<ver>` artifact.
+  - `publish` job — uploads the jars to their releases with `gh` (tag = MC version,
+    on `builds`), oldest version first. A version that failed to build is skipped
+    and keeps its previous release. Outputs the versions it uploaded.
+  - `record-hashes` job — runs after `publish`: a single job (no write race) that
+    merges the hash artifacts of the uploaded versions into **`versions.json`** and
+    commits it to `master`. This is what keeps the pinned hashes current; consumers
+    pick them up with `nix flake update`.
     When the commit actually changes hashes, it then **`repository_dispatch`es
     docker-spigot** (`jars-published`, via `GH_PAT`) so it repins + rebuilds its
     images against the just-published jars — the jars are always done first.
