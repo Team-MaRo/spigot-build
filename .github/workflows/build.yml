@@ -198,7 +198,7 @@ jobs:
           mkdir -p buildtools dist
           cd buildtools
           curl -fsSL -o BuildTools.jar \
-            https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar
+            https://github.com/SpigotMC/BuildTools/releases/latest/download/BuildTools.jar
           # --compile replaces the default (SPIGOT), so list both to get both jars.
           java -Xmx4G -jar BuildTools.jar --rev "${{ matrix.spigot }}" --compile spigot,craftbukkit -o "$GITHUB_WORKSPACE/dist"
 

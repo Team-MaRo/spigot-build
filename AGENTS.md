@@ -50,10 +50,10 @@ A reproducible **from-source** build is also available for those who want it.
   server right after it boots.
 - **`.github/workflows/bump-buildtools.yml`** — daily (09:00 UTC, before the build): keeps the BuildTools pin
   in `flake.nix` (`buildToolsBuild` + `buildToolsHash`, used by `lib.buildSpigot`)
-  current. Probes `lastSuccessfulBuild`; if newer than the pinned build NUMBER,
-  fetches that build's hash and commits the bump (sed anchors on those two lines).
-  We pin a build *number* (immutable URL), not `lastSuccessfulBuild`, so a fixed
-  hash never goes stale between bumps.
+  current. Checks the latest [BuildTools release](https://github.com/SpigotMC/BuildTools/releases)
+  (tag `build/b<number>`); if it isn't the pinned build NUMBER, fetches that build's
+  hash and commits the bump (sed anchors on those two lines). We pin a build
+  *number*, not `releases/latest`, so a fixed hash never goes stale between bumps.
 - **`versions.json`** — `version → { spigot?, craftbukkit?, spigotApi? }` SRI
   hashes of the published jars. Auto-maintained; may be partial.
 - **`flake.nix`** — consumer API:

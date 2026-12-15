@@ -59,7 +59,7 @@ jobs:
           ver="${{ matrix.spigot }}"
           mkdir -p work results && cd work
           curl -fsSL -o BuildTools.jar \
-            https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar
+            https://github.com/SpigotMC/BuildTools/releases/latest/download/BuildTools.jar
           # Mirror build.yml exactly. Capture status; do NOT abort on failure.
           set +e
           java -Xmx4G -jar BuildTools.jar --rev "$ver" --compile spigot,craftbukkit -o out > build.log 2>&1

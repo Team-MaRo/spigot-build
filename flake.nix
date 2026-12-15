@@ -47,13 +47,13 @@
         "25" = pkgs.jdk25_headless;
       };
 
-      # BuildTools build, pinned by NUMBER — an immutable artifact URL, unlike the
-      # moving `lastSuccessfulBuild` (against which a fixed hash would go stale the
+      # BuildTools build, pinned by NUMBER — the URL of one GitHub release, unlike
+      # the moving `releases/latest` (against which a fixed hash would go stale the
       # moment SpigotMC publishes a new build). Kept current by
-      # .github/workflows/bump-buildtools.yml (probes lastSuccessfulBuild, bumps
+      # .github/workflows/bump-buildtools.yml (checks the latest release, bumps
       # both values). The two lines below are the bump script's sed anchors.
-      buildToolsBuild = "201";
-      buildToolsHash = "sha256-ge0G9c5ftwW1WL+bPMLFxTzdl0JAbFM4xFL6oToeHCQ=";
+      buildToolsBuild = "203";
+      buildToolsHash = "sha256-azvzI4vpP1+7NDEs80UedJJHaJqhk21wXEUxtVM+Wl8=";
 
       # Reproducible-from-source build (optional path, e.g. for docker-spigot-modded
       # that wants to build rather than fetch). BuildTools needs network (git
@@ -65,7 +65,7 @@
       buildSpigotWith = pkgs:
         let
           buildTools = pkgs.fetchurl {
-            url = "https://hub.spigotmc.org/jenkins/job/BuildTools/${buildToolsBuild}/artifact/target/BuildTools.jar";
+            url = "https://github.com/SpigotMC/BuildTools/releases/download/build/b${buildToolsBuild}/BuildTools.jar";
             hash = buildToolsHash;
           };
         in
