@@ -134,7 +134,8 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJson(needs.matrix.outputs.jar_matrix) }}
-    name: Build Spigot ${{ matrix.spigot }} (JDK ${{ matrix.java }})
+    # A pull request builds only the newest version: a fixed name, for the branch rules to require.
+    name: Build Spigot ${{ github.event_name == 'pull_request' && 'latest' || format('{0} (JDK {1})', matrix.spigot, matrix.java) }}
 
     steps:
       - name: Checkout
