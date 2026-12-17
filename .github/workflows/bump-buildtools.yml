@@ -24,7 +24,7 @@ jobs:
   bump:
     # Skip pushes the workflow itself created, otherwise we'd loop.
     if: github.actor != 'github-actions[bot]'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
