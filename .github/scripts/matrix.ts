@@ -52,25 +52,26 @@ const JDK_BOUNDARIES = JSON.parse(
   readFileSync(new URL("../../jdk-boundaries.json", import.meta.url), "utf-8"),
 ) as ReadonlyArray<readonly [number[], string]>;
 
-// Versions matrix.ts must skip because BuildTools builds a DIFFERENT version for
-// them (ALIASED): Spigot points that rev's BuildData at a newer patch in the same
-// line, so `--rev X` produces `spigot-Y.jar`. The target Y is built by its own
-// matrix entry, so nothing is lost. Determined empirically by running BuildTools
-// for every hub version (the probe in docker-spigot/buildtools/_results.json).
-// Confirmed mapping:
-//   1.8.4 1.8.5 1.8.6 1.8.7 → 1.8.8 · 1.10 → 1.10.2 · 1.11.1 → 1.11.2
-//   1.20 → 1.20.1 · 1.20.3 → 1.20.4 · 1.20.5 → 1.20.6
-//   1.21 → 1.21.1 · 1.21.2 → 1.21.3 · 1.21.7 → 1.21.8 · 1.21.9 → 1.21.10
-//   26.1 → 26.1.2 · 26.1.1 → 26.1.2
-//
-// build.yml's "Verify built version" step is the durable guard: if Spigot re-points
-// a rev's BuildData, that rev starts failing the assertion and gets added here.
-// Treat this list as the current snapshot, not a permanent truth.
-const ALIASED = [
-  "1.8.4", "1.8.5", "1.8.6", "1.8.7", "1.10", "1.11.1",
-  "1.20", "1.20.3", "1.20.5", "1.21", "1.21.2", "1.21.7", "1.21.9", "26.1", "26.1.1",
-];
-export const UNBUILDABLE = new Set(ALIASED);
+/**
+ * Versions BuildTools builds as a DIFFERENT version (aliased): when SpigotMC
+ * releases a patch, it often points the older version's `<ver>.json` at the
+ * patch's build, so `--rev X` produces `spigot-Y.jar`. Such a version shares its
+ * Jenkins build (`name` in `<ver>.json`) with a newer one; it is skipped, and the
+ * newer version is built by its own matrix entry, so nothing is lost.
+ * build.yml's "Verify built version" step stays the guard for any other mix-up.
+ *
+ * Returns each aliased version with the newest version that shares its build.
+ */
+export function findAliased(builds: ReadonlyMap<string, string>): Map<string, string> {
+  const versions = sortVersions(builds.keys());
+  const aliased = new Map<string, string>();
+  versions.forEach((version, i) => {
+    const build = builds.get(version);
+    const newer = versions.slice(i + 1).filter((v) => builds.get(v) === build);
+    if (newer.length > 0) aliased.set(version, newer[newer.length - 1]);
+  });
+  return aliased;
+}
 
 // Versions that DO build, but whose own spigot-api POM has no usable dependency
 // repository for net.md-5:bungeecord-chat:*-SNAPSHOT — it only offers the dead
@@ -147,6 +148,20 @@ export function isVersionName(name: string): boolean {
   return /^\d{1,2}\.\d{1,2}(?:\.\d{1,2})?(?:-(?:pre|rc)\d+)?$/.test(name);
 }
 
+/** Read the Jenkins build each version's `<ver>.json` on the SpigotMC hub points at. */
+async function fetchBuilds(versions: string[]): Promise<Map<string, string>> {
+  const entries = await Promise.all(
+    versions.map(async (version) => {
+      const url = `${HUB_VERSIONS_URL}${version}.json`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Failed to fetch ${url}: HTTP ${response.status}`);
+      const { name } = (await response.json()) as { name: string };
+      return [version, name] as const;
+    }),
+  );
+  return new Map(entries);
+}
+
 /** List tag names that already have a GitHub release in this repo. */
 function fetchExistingReleases(): string[] {
   const repo = process.env.GITHUB_REPOSITORY ?? "{owner}/{repo}";
@@ -193,15 +208,17 @@ export function selectVersions(
   }
 }
 
-function parseArgs(argv: string[]): { version: string; newestN: number; versionsFile?: string; existingFile?: string; includeUnbuildable: boolean } {
+function parseArgs(argv: string[]): { version: string; newestN: number; versionsFile?: string; existingFile?: string; includeUnbuildable: boolean; summary: boolean } {
   const opts = {
     version: "missing",
     newestN: Number.parseInt(process.env.NEWEST_N ?? "3", 10),
     versionsFile: undefined as string | undefined,
     existingFile: undefined as string | undefined,
-    // Diagnostics only: keep the UNBUILDABLE (dead-dep + aliased) versions in the
-    // list, so probe-versions.yml can attempt every rev the hub exposes.
+    // Diagnostics only: keep the aliased versions in the list, so
+    // probe-versions.yml can attempt every rev the hub exposes.
     includeUnbuildable: false,
+    // List the skipped (aliased) versions in the job summary; set by one call per job only.
+    summary: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -212,6 +229,7 @@ function parseArgs(argv: string[]): { version: string; newestN: number; versions
       case "--versions-file": opts.versionsFile = next(); break;
       case "--existing-file": opts.existingFile = next(); break;
       case "--include-unbuildable": opts.includeUnbuildable = true; break;
+      case "--summary": opts.summary = true; break;
       default:
         throw new Error(`Unknown argument: ${arg}`);
     }
@@ -222,9 +240,20 @@ function parseArgs(argv: string[]): { version: string; newestN: number; versions
 async function main(): Promise<void> {
   const opts = parseArgs(process.argv.slice(2));
 
-  const buildable = sortVersions(
+  const listed = sortVersions(
     opts.versionsFile ? readLines(opts.versionsFile) : await fetchBuildableVersions(),
-  ).filter((v) => opts.includeUnbuildable || !UNBUILDABLE.has(v));
+  );
+  // A versions file is for local testing: there are no hub builds to compare then.
+  const aliased =
+    opts.includeUnbuildable || opts.versionsFile
+      ? new Map<string, string>()
+      : findAliased(await fetchBuilds(listed));
+  const buildable = listed.filter((v) => !aliased.has(v));
+  const summary = process.env.GITHUB_STEP_SUMMARY;
+  if (opts.summary && summary && aliased.size > 0) {
+    const lines = [...aliased].map(([v, target]) => `- ${v}: SpigotMC builds ${target} for it`);
+    appendFileSync(summary, `Skipped versions:\n\n${lines.join("\n")}\n`);
+  }
 
   const needsExisting = opts.version === "missing" || opts.version === "all-released";
   const existing = needsExisting

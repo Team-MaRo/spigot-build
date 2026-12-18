@@ -21,7 +21,10 @@ A reproducible **from-source** build is also available for those who want it.
 - **`.github/scripts/matrix.ts`** — discovers buildable versions from the
   SpigotMC hub, maps each to its build JDK (`JDK_BOUNDARIES`), and selects which
   to build (`missing` + newest N by default; `latest`/`all`/`all-released`/a
-  specific version on dispatch). Prints a `{spigot, java}[]` matrix.
+  specific version on dispatch). Prints a `{spigot, java}[]` matrix. Skips a
+  version whose `<ver>.json` on the hub points at the same Jenkins build as a
+  newer version's (SpigotMC re-points an old version at its patch, e.g. 26.4 at
+  26.4.1, so BuildTools would build the newer jar); the job summary lists them.
 - **`.github/workflows/build.yml`**:
   - `matrix` job — runs matrix.ts; ensures the orphan **`builds`** branch exists
     (release tags target it, so re-releasing never moves master history).

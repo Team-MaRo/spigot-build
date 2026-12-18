@@ -85,7 +85,7 @@ jobs:
             workflow_dispatch) sel="${input_version:-missing}" ;;
             *)                 sel=latest ;;
           esac
-          matrix="$(npx -y tsx .github/scripts/matrix.ts --version "$sel")"
+          matrix="$(npx -y tsx .github/scripts/matrix.ts --version "$sel" --summary)"
           latest="$(npx -y tsx .github/scripts/matrix.ts --version latest | jq -r '.[0].spigot // ""')"
           count="$(printf '%s' "$matrix" | jq 'length')"
           {

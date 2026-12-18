@@ -1,9 +1,9 @@
 name: Probe versions (diagnostic)
 
 # One-off / on-demand diagnostic: run BuildTools for EVERY version the SpigotMC hub
-# exposes (including the denylisted/aliased ones) and record, per version, what jar
-# it actually produces and whether it fails. Use the results to maintain the
-# UNBUILDABLE lists in .github/scripts/matrix.ts. Publishes nothing.
+# exposes (including the aliased ones) and record, per version, what jar it actually
+# produces and whether it fails. Use the results to check findAliased and
+# NEEDS_SNAPSHOT_REPO in .github/scripts/matrix.ts. Publishes nothing.
 on:
   workflow_dispatch:
 
