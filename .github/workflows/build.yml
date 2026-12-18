@@ -42,12 +42,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          # The keepalive step below pushes to master (ruleset-gated). On the weekly
-          # schedule, authenticate as the GH_PAT bypass user so that push clears the
-          # ruleset; on every other event — including PRs, where GH_PAT is absent —
-          # fall back to the default token so checkout still works.
-          token: ${{ (github.event_name == 'schedule' && secrets.GH_PAT) || github.token }}
 
       - name: Configure git
         run: |
@@ -100,28 +94,6 @@ jobs:
             echo "latest=$latest"
           } >> "$GITHUB_OUTPUT"
           echo "selected: $matrix"
-
-      # GitHub auto-disables scheduled workflows after 60 days with no repository
-      # activity. In a long quiet stretch (no new Minecraft versions → no
-      # versions.json commits) this schedule could be disabled. If master's tip is
-      # older than the threshold, push one empty commit to re-arm it. Schedule-only
-      # (a manual run is itself activity). The checkout above is GH_PAT-authed on
-      # schedule so this push clears the master ruleset; no push trigger → no loop.
-      - name: Keepalive (prevent workflow auto-disable)
-        if: always() && github.event_name == 'schedule'
-        env:
-          KEEPALIVE_THRESHOLD_DAYS: '50'
-        run: |
-          set -euo pipefail
-          last_epoch="$(git log -1 --pretty=%ct)"
-          age_days=$(( ( $(date +%s) - last_epoch ) / 86400 ))
-          if [ "$age_days" -lt "$KEEPALIVE_THRESHOLD_DAYS" ]; then
-            echo "last commit ${age_days}d ago (< ${KEEPALIVE_THRESHOLD_DAYS}d threshold) — no keepalive needed"
-            exit 0
-          fi
-          echo "last commit ${age_days}d ago — pushing keepalive commit"
-          git commit --allow-empty -m 'chore: keepalive'
-          git push origin HEAD:master
 
   # Compile each selected version with the right JDK, normalize the jars so their
   # bytes (and thus their hashes) are stable across rebuilds, and attach them to a

@@ -40,9 +40,8 @@ A reproducible **from-source** build is also available for those who want it.
     docker-spigot** (`jars-published`, via `GH_PAT`) so it repins + rebuilds its
     images against the just-published jars — the jars are always done first.
   - Runs on a **daily** schedule (09:30 UTC).
-  - keepalive (in the `matrix` job, schedule-only) — pushes an empty commit if
-    `master` is idle past the threshold, so GitHub doesn't auto-disable the
-    schedules. One keepalive re-arms every scheduled workflow in the repo.
+  - If GitHub switches the schedules off after 60 quiet days, the organization's
+    keepalive in `Team-MaRo/.github` switches them back on.
 - **`.github/workflows/check-outdated.yml`** — daily watchdog (10:00 UTC): downloads the
   newest version's released `spigot.jar` and boots it (with the **StopOnStart**
   plugin); if the release is missing, the jar is broken, or Spigot prints the
